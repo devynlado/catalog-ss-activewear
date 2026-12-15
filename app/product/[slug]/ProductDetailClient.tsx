@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ShoppingBag, ShoppingCart, Check, Info, Truck, Package, Palette, ArrowRight, Lock, ShieldCheck, Star, AlertCircle } from 'lucide-react';
-import { Product, ProductColor, Category } from '@/lib/types';
+import { Product, ProductColor, ProductSize, Category } from '@/lib/types';
 import { formatPrice, cn, formatNumber } from '@/lib/utils';
 import { useQuoteStore } from '@/lib/quote-store';
 import { useCartStore } from '@/lib/cart-store';
@@ -359,11 +359,22 @@ export function ProductDetailClient({ product, googleDiscount: initialDiscount, 
              !upper.includes('4X') && !upper.includes('5X');
     };
 
-    // Min sale/effective price (what the site displays: salePrice ?? price)
-    const allBasePrices = colorsToConsider.flatMap(color => 
+    // Effective per-size price the site shows (salePrice when it's a real,
+    // positive sale, otherwise retail). Mirrors handleAddToCart's precedence.
+    const priceOf = (size: ProductSize) =>
+      size.salePrice && size.salePrice > 0 ? size.salePrice : size.price;
+
+    // IMPORTANT: exclude non-positive prices. SS returns some variants with no
+    // price (retail_price = 0 / cogs = 0 for discontinued/unavailable SKUs). A
+    // raw Math.min over those would render "From $0" even when the product has
+    // plenty of priced sizes — this is the bug. We filter `> 0` here so the PDP
+    // behaves like the catalog card (transformProductWithSkus) and the cart,
+    // which already ignore unpriced variants.
+    const allBasePrices = colorsToConsider.flatMap(color =>
       color.sizes
         .filter(size => isStandardSize(size.name))
-        .map(size => size.salePrice || size.price)
+        .map(priceOf)
+        .filter(p => p > 0)
     );
 
     // Min retail price (price only, ignoring salePrice) — for sale strikethrough
@@ -371,18 +382,33 @@ export function ProductDetailClient({ product, googleDiscount: initialDiscount, 
       color.sizes
         .filter(size => isStandardSize(size.name))
         .map(size => size.price)
+        .filter(p => p > 0)
     );
     
-    // If no standard sizes found, fall back to all sizes for the considered colors
+    // If no standard sizes are priced, fall back to all sizes for the considered colors
     const pricesToConsider = allBasePrices.length > 0 
       ? allBasePrices 
-      : colorsToConsider.flatMap(color => color.sizes.map(size => size.salePrice || size.price));
+      : colorsToConsider.flatMap(color => color.sizes.map(priceOf).filter(p => p > 0));
 
     const retailToConsider = allRetailPrices.length > 0
       ? allRetailPrices
-      : colorsToConsider.flatMap(color => color.sizes.map(size => size.price));
+      : colorsToConsider.flatMap(color => color.sizes.map(size => size.price).filter(p => p > 0));
     
     if (pricesToConsider.length === 0) {
+      // Every considered variant is unpriced. Fall back to the product-level
+      // price (min of priced SKUs, computed in transformProductWithSkus) so we
+      // never show $0; only show "Request Quote" when even that is unavailable.
+      if (basePrice > 0) {
+        const effective = googleDiscountPercent > 0
+          ? Math.round(basePrice * (1 - googleDiscountPercent) * 100) / 100
+          : basePrice;
+        return {
+          hasPrice: true,
+          price: effective,
+          originalMinPrice: googleDiscountPercent > 0 ? basePrice : null,
+          originalMinRetail: null as number | null,
+        };
+      }
       return { hasPrice: false, price: 0, originalMinPrice: null as number | null, originalMinRetail: null as number | null };
     }
 
@@ -400,7 +426,7 @@ export function ProductDetailClient({ product, googleDiscount: initialDiscount, 
       originalMinPrice: googleDiscountPercent > 0 ? minPrice : null,
       originalMinRetail: minRetailPrice, // color-scoped retail for sale strikethrough
     };
-  }, [product.colors, product.styleId, googleDiscountPercent, isDiscountLanding, effectiveResolvedColor, isTieredProduct, isLa1801gdSamplePricePage]);
+  }, [product.colors, product.styleId, googleDiscountPercent, isDiscountLanding, effectiveResolvedColor, isTieredProduct, isLa1801gdSamplePricePage, basePrice]);
   
   // Helper to validate image URLs (must be http/https)
   const isValidImageUrl = (url: string | undefined | null): url is string => {
@@ -447,7 +473,10 @@ export function ProductDetailClient({ product, googleDiscount: initialDiscount, 
         if (qty > 0) {
           const size = color.sizes.find((s) => s.name === sizeName);
           if (size) {
-            const fallback = size.salePrice || size.price;
+            // Fall back to the product-level price when this variant is
+            // unpriced (salePrice/price = 0), matching handleAddToCart so the
+            // summary never charges $0 for an added line.
+            const fallback = size.salePrice || size.price || basePrice;
             let unitPrice: number;
             if (isLa1801gdSamplePricePage) {
               unitPrice = LA_1801GD_SAMPLE_PRICE_USD;
@@ -477,7 +506,7 @@ export function ProductDetailClient({ product, googleDiscount: initialDiscount, 
     });
 
     return { colorSubtotals: subtotals, grandTotal: grand };
-  }, [selectedColors, colorQuantities, googleDiscountPercent, totalPieces, isTieredProduct, product.styleId, isLa1801gdSamplePricePage]);
+  }, [selectedColors, colorQuantities, googleDiscountPercent, totalPieces, isTieredProduct, product.styleId, isLa1801gdSamplePricePage, basePrice]);
 
   // Effective min-order-quantity per (color, size) for the currently-selected
   // colors. Resolved once and reused for both the per-row inline error display

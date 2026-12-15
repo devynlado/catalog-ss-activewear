@@ -1,8 +1,10 @@
 'use client';
 
 import Image from 'next/image';
-import { Package, Tag, Scissors, Award, Barcode, ShoppingBag, Check, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import { Package, Tag, Check, ArrowRight, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
 import {
   ServiceHero,
   BenefitsBadges,
@@ -17,9 +19,14 @@ import { getServiceImages } from '@/lib/service-images';
 // Get images for this service
 const serviceImages = getServiceImages('retail-finishing');
 
+// Sanity CDN base for the finishing service card thumbnails. Images are served
+// as square 1:1 crops (?w=512&h=512&fit=crop) to replace the old lucide icons.
+const SANITY_CDN = 'https://cdn.sanity.io/images/sgko7666/production';
+const squareCrop = (file: string) => `${SANITY_CDN}/${file}?w=512&h=512&fit=crop&auto=format`;
+
 const finishingServices = [
   {
-    icon: Package,
+    image: squareCrop('58299968ca5984472ff931eeffad35d9aa2ba187-2049x1538.jpg'),
     title: 'Fold & Poly Bag',
     description: 'Professional folding and individual poly bagging for retail presentation. Perfect for e-commerce fulfillment, retail distribution, or organized inventory.',
     features: [
@@ -31,7 +38,7 @@ const finishingServices = [
     pricing: 'Contact for pricing',
   },
   {
-    icon: Tag,
+    image: squareCrop('40dd1240e8209bc9c4236a51375593b5df8b2c3b-1538x2049.jpg'),
     title: 'Screen Printed Neck Tags',
     description: 'Replace the manufacturer tag with your own branded neck label. Screen printed directly inside the collar for a clean, tagless finish.',
     features: [
@@ -43,7 +50,7 @@ const finishingServices = [
     pricing: 'Contact for pricing',
   },
   {
-    icon: Scissors,
+    image: squareCrop('d0503aab12acf94055e7b466868ce830e36906a1-1440x1440.jpg'),
     title: 'Woven Labels',
     description: 'Custom woven labels sewn into your garments for a premium, professional appearance. Perfect for fashion brands and retail products.',
     features: [
@@ -55,7 +62,7 @@ const finishingServices = [
     pricing: 'Contact for pricing',
   },
   {
-    icon: ShoppingBag,
+    image: squareCrop('78466a3c482675f9acbc4d16f61254f60bf31118-1538x2049.jpg'),
     title: 'Hang Tags',
     description: 'Custom hang tags attached to your garments for retail display. Include pricing, brand story, care instructions, or promotional messaging.',
     features: [
@@ -67,7 +74,7 @@ const finishingServices = [
     pricing: 'Contact for pricing',
   },
   {
-    icon: Barcode,
+    image: squareCrop('e4174c95b474bf1ab3f905933c3f807782165244-1538x2049.jpg'),
     title: 'Barcoding & UPC',
     description: 'Add scannable barcodes and UPC codes for retail distribution. Essential for selling through retailers or managing inventory.',
     features: [
@@ -79,7 +86,7 @@ const finishingServices = [
     pricing: 'Contact for pricing',
   },
   {
-    icon: Award,
+    image: squareCrop('a8e28f8c56fd3f57b8b9052905f186206b026ca8-1536x2304.jpg'),
     title: 'Relabeling Services',
     description: 'Complete removal of manufacturer labels and replacement with your custom branding. Our seamstress team handles cut-away and sewn labels.',
     features: [
@@ -146,6 +153,18 @@ const shopCategories = [
 ];
 
 export default function RetailFinishingPage() {
+  // Mobile/tablet only: track which finishing-service cards are expanded via the
+  // "See more" button. On desktop (lg+) the details reveal on hover instead.
+  const [expandedCards, setExpandedCards] = useState<Set<number>>(new Set());
+  const toggleCard = (index: number) => {
+    setExpandedCards((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  };
+
   return (
     <div className="min-h-screen bg-stone-50">
       {/* Hero */}
@@ -174,26 +193,54 @@ export default function RetailFinishingPage() {
           
           <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
             {finishingServices.map((service, index) => {
-              const Icon = service.icon;
+              const isExpanded = expandedCards.has(index);
               return (
                 <div
                   key={index}
-                  className="bg-stone-50 rounded-2xl p-6 hover:shadow-md transition-shadow"
+                  className="group bg-stone-50 rounded-2xl p-6 hover:shadow-md transition-shadow"
                 >
-                  <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-brand-100 text-brand-600 mb-4">
-                    <Icon className="h-7 w-7" />
+                  <div className="relative mb-4 aspect-square w-full max-w-[512px] overflow-hidden rounded-xl">
+                    <Image
+                      src={service.image}
+                      alt={service.title}
+                      fill
+                      className="object-cover"
+                      sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 400px"
+                    />
                   </div>
                   <h3 className="text-xl font-bold text-navy-800 mb-2">{service.title}</h3>
-                  <p className="text-slate-600 text-sm mb-4">{service.description}</p>
-                  <ul className="space-y-2 mb-4">
-                    {service.features.map((feature, featureIndex) => (
-                      <li key={featureIndex} className="flex items-center gap-2 text-sm text-slate-700">
-                        <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
-                        {feature}
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="text-xs text-slate-500 font-medium">{service.pricing}</p>
+                  <p className="text-slate-600 text-sm">{service.description}</p>
+                  {/* Features + pricing. Desktop (lg+): reveal on hover. Mobile/tablet: toggled by the "See more" button below. */}
+                  <div
+                    className={cn(
+                      'grid grid-rows-[0fr] opacity-0 transition-all duration-300 ease-out',
+                      'lg:group-hover:mt-4 lg:group-hover:grid-rows-[1fr] lg:group-hover:opacity-100',
+                      isExpanded && 'mt-4 grid-rows-[1fr] opacity-100'
+                    )}
+                  >
+                    <div className="overflow-hidden">
+                      <ul className="space-y-2 mb-4">
+                        {service.features.map((feature, featureIndex) => (
+                          <li key={featureIndex} className="flex items-center gap-2 text-sm text-slate-700">
+                            <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+                            {feature}
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="text-xs text-slate-500 font-medium">{service.pricing}</p>
+                    </div>
+                  </div>
+
+                  {/* See more toggle — mobile/tablet only (desktop reveals on hover) */}
+                  <button
+                    type="button"
+                    onClick={() => toggleCard(index)}
+                    aria-expanded={isExpanded}
+                    className="mt-4 flex items-center gap-1 text-sm font-semibold text-brand-600 hover:text-brand-700 lg:hidden"
+                  >
+                    {isExpanded ? 'See less' : 'See more'}
+                    <ChevronDown className={cn('h-4 w-4 transition-transform', isExpanded && 'rotate-180')} />
+                  </button>
                 </div>
               );
             })}

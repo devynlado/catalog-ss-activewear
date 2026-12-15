@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { OrderCard } from '@/components/orders/OrderCard';
-import { Package, Loader2, Truck, CheckCircle2, XCircle } from 'lucide-react';
+import { Package, Loader2, Truck, CheckCircle2, XCircle, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface OrderSummary {
@@ -106,6 +106,19 @@ export function OrderListClient() {
             )}
           </button>
         ))}
+      </div>
+
+      {/* Important delivery notice */}
+      <div className="mb-5 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3.5">
+        <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
+        <div className="text-xs leading-relaxed text-amber-900">
+          <span className="font-semibold">Important: </span>
+          Estimated delivery dates and shipment status are provided automatically by our
+          supplier and the carrier &mdash; they are not set by Garment Decor. If your tracking
+          shows a delay or an unexpected status, please contact the carrier directly using the
+          tracking number on your order, as they have the most accurate, real-time information
+          about your package&apos;s location.
+        </div>
       </div>
 
       {/* Order list */}

@@ -1,12 +1,62 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Clock, Tag, BookOpen } from 'lucide-react';
+import { ArrowRight, Clock, Tag, BookOpen, Search } from 'lucide-react';
 import { getBlogArticles, getBlogCategories, estimateReadingTime } from '@/lib/sanity';
 import type { BlogArticleListItem } from '@/lib/sanity';
 import { getBlogPostPath } from '@/lib/blog-url';
 import { BlogPagination } from './BlogPagination';
+import { BlogSearch } from './BlogSearch';
 
 const POSTS_PER_PAGE = 9;
+
+/**
+ * Whether an article matches the search query. Every whitespace-separated term
+ * must appear somewhere in the title, excerpt, full body, tags, or category.
+ */
+function articleMatchesQuery(article: BlogArticleListItem, query: string): boolean {
+  const haystack = [
+    article.title,
+    article.excerpt ?? '',
+    article.plainText ?? '',
+    article.category?.title ?? '',
+    ...(article.tags ?? []),
+  ]
+    .join(' ')
+    .toLowerCase();
+  return query.split(/\s+/).every((term) => haystack.includes(term));
+}
+
+/**
+ * Relevance score for ordering search results. Title matches rank highest,
+ * then tags/category, then body content. `query` and `terms` are lowercased.
+ */
+function articleSearchScore(
+  article: BlogArticleListItem,
+  query: string,
+  terms: string[]
+): number {
+  const title = article.title.toLowerCase();
+  const meta = [article.category?.title ?? '', ...(article.tags ?? [])].join(' ').toLowerCase();
+  const content = [article.excerpt ?? '', article.plainText ?? ''].join(' ').toLowerCase();
+
+  let score = 0;
+
+  // Whole-phrase matches (strongest signal).
+  if (title === query) score += 2000;
+  else if (title.startsWith(query)) score += 1200;
+  else if (title.includes(query)) score += 800;
+  if (meta.includes(query)) score += 120;
+  if (content.includes(query)) score += 40;
+
+  // Per-term matches, weighted by where they occur.
+  for (const term of terms) {
+    if (title.includes(term)) score += 100;
+    if (meta.includes(term)) score += 25;
+    if (content.includes(term)) score += 5;
+  }
+
+  return score;
+}
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', {
@@ -64,15 +114,31 @@ function ArticleCard({ article }: { article: BlogArticleListItem }) {
 export default async function BlogPage({
   searchParams,
 }: {
-  searchParams: { category?: string; page?: string };
+  searchParams: { category?: string; page?: string; q?: string };
 }) {
   const [articles, categories] = await Promise.all([getBlogArticles(), getBlogCategories()]);
 
   const currentPage = Math.max(1, parseInt(searchParams.page || '1', 10) || 1);
   const isFirstPage = currentPage === 1;
 
-  const featured = isFirstPage ? (articles[0] ?? null) : null;
-  const allGridArticles = articles.slice(1);
+  const rawQuery = typeof searchParams.q === 'string' ? searchParams.q : '';
+  const searchQuery = rawQuery.trim();
+  const isSearching = searchQuery.length > 0;
+
+  const lowerQuery = searchQuery.toLowerCase();
+  const queryTerms = lowerQuery.split(/\s+/).filter(Boolean);
+  const matchedArticles = isSearching
+    ? articles
+        .filter((a) => articleMatchesQuery(a, lowerQuery))
+        // Stable sort by relevance; equal scores keep the default (newest) order.
+        .map((a, i) => ({ a, i, score: articleSearchScore(a, lowerQuery, queryTerms) }))
+        .sort((x, y) => (y.score - x.score) || (x.i - y.i))
+        .map((entry) => entry.a)
+    : articles;
+
+  // While searching, show every match in the grid (no featured hero).
+  const featured = !isSearching && isFirstPage ? (matchedArticles[0] ?? null) : null;
+  const allGridArticles = isSearching ? matchedArticles : matchedArticles.slice(1);
   const totalGridItems = allGridArticles.length;
   const totalPages = Math.max(1, Math.ceil(totalGridItems / POSTS_PER_PAGE));
 
@@ -94,12 +160,13 @@ export default async function BlogPage({
           <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-300">
             Everything you need to know about screen printing, embroidery, custom apparel, and building your brand.
           </p>
+          <BlogSearch initialQuery={rawQuery} />
         </div>
       </section>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
-        {/* Category pills */}
-        {categories.length > 0 && (
+        {/* Category pills (hidden while searching) */}
+        {!isSearching && categories.length > 0 && (
           <div className="mb-10 flex flex-wrap gap-2">
             <Link
               href="/blog"
@@ -122,12 +189,40 @@ export default async function BlogPage({
           </div>
         )}
 
+        {/* Search results summary */}
+        {isSearching && (
+          <div className="mb-8">
+            <p className="text-sm text-slate-600">
+              {matchedArticles.length === 0 ? (
+                <>
+                  No articles found for{' '}
+                  <span className="font-semibold text-slate-900">&ldquo;{searchQuery}&rdquo;</span>
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold text-slate-900">{matchedArticles.length}</span>{' '}
+                  {matchedArticles.length === 1 ? 'result' : 'results'} for{' '}
+                  <span className="font-semibold text-slate-900">&ldquo;{searchQuery}&rdquo;</span>
+                </>
+              )}
+            </p>
+          </div>
+        )}
+
         {articles.length === 0 ? (
           <div className="py-24 text-center">
             <BookOpen className="mx-auto h-12 w-12 text-slate-300" />
             <h2 className="mt-4 text-lg font-semibold text-slate-700">No articles yet</h2>
             <p className="mt-2 text-sm text-slate-500">
               We&apos;re working on great content. Check back soon!
+            </p>
+          </div>
+        ) : isSearching && matchedArticles.length === 0 ? (
+          <div className="py-24 text-center">
+            <Search className="mx-auto h-12 w-12 text-slate-300" />
+            <h2 className="mt-4 text-lg font-semibold text-slate-700">No matching articles</h2>
+            <p className="mt-2 text-sm text-slate-500">
+              Try a different keyword or check your spelling.
             </p>
           </div>
         ) : (

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { X } from 'lucide-react';
 import { Brand, Category } from '@/lib/types';
-import { getCategoryDisplayName } from '@/lib/category-taxonomy';
+import { MAIN_CATEGORIES, parseCategoryParam, buildCategoryParam } from '@/lib/category-taxonomy';
 
 interface ActiveFiltersProps {
   search?: string;
@@ -18,11 +18,23 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
   const router = useRouter();
   const searchParams = useSearchParams();
   const [brandName, setBrandName] = useState<string | null>(null);
-  const [categoryName, setCategoryName] = useState<string | null>(null);
   const [attributeNames, setAttributeNames] = useState<Map<string, string>>(new Map());
   
-  // Parse attribute IDs
+  // Parse attribute IDs (legacy `attr` param)
   const attributeIds = attr?.split(',').filter(Boolean) || [];
+
+  // The `category` prop may bundle a main category plus one or more attribute
+  // IDs (e.g. "21,406" = T-Shirts + Cotton). Split them so each attribute —
+  // including dynamic ones like Material that have no static slug — shows as its
+  // own removable chip instead of being hidden inside a single combined chip.
+  const categoryIdList = category
+    ? category.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n))
+    : [];
+  const mainCategoryId = categoryIdList.find(id => MAIN_CATEGORIES[id]) ?? null;
+  const mainCategoryName = mainCategoryId ? MAIN_CATEGORIES[mainCategoryId].name : null;
+  const categoryAttrIds = categoryIdList
+    .filter(id => id !== mainCategoryId)
+    .map(id => id.toString());
 
   // Fetch brand name if we have a brand filter
   useEffect(() => {
@@ -49,49 +61,11 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
     fetchBrandName();
   }, [brand]);
 
-  // Resolve category name using taxonomy (supports both main and sub-categories)
+  // Fetch display names for every selected attribute ID — both the ones folded
+  // into the category param (categoryAttrIds) and the legacy `attr` param.
   useEffect(() => {
-    if (!category) {
-      setCategoryName(null);
-      return;
-    }
-
-    // Use the new getCategoryDisplayName which handles comma-separated IDs
-    const categoryInfo = getCategoryDisplayName(category);
-    if (categoryInfo) {
-      setCategoryName(categoryInfo.name);
-      return;
-    }
-
-    // Fallback: fetch from API if not found in taxonomy
-    const fetchCategoryName = async () => {
-      try {
-        const res = await fetch('/api/categories');
-        if (res.ok) {
-          const data = await res.json();
-          // Try to find any of the category IDs
-          const categoryIds = category.split(',').map(id => id.trim());
-          for (const catId of categoryIds) {
-            const foundCategory = (data.data as Category[])?.find(
-              (c) => c.id.toString() === catId
-            );
-            if (foundCategory) {
-              setCategoryName(foundCategory.name);
-              return;
-            }
-          }
-        }
-      } catch (e) {
-        console.error('Error fetching category:', e);
-      }
-    };
-
-    fetchCategoryName();
-  }, [category]);
-
-  // Fetch attribute names for selected attribute IDs
-  useEffect(() => {
-    if (attributeIds.length === 0) {
+    const ids = Array.from(new Set([...categoryAttrIds, ...attributeIds]));
+    if (ids.length === 0) {
       setAttributeNames(new Map());
       return;
     }
@@ -102,7 +76,7 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
         if (res.ok) {
           const data = await res.json();
           const newNames = new Map<string, string>();
-          for (const id of attributeIds) {
+          for (const id of ids) {
             const found = (data.data as Category[])?.find(
               (c) => c.id.toString() === id
             );
@@ -118,7 +92,7 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
     };
 
     fetchAttributeNames();
-  }, [attr]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [category, attr]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const removeFilter = (key: string) => {
     // For category, always navigate to /catalog since we use slug-based routing
@@ -128,7 +102,7 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
       params.delete('category');
       params.delete('page');
       const queryString = params.toString();
-      router.push(queryString ? `/catalog?${queryString}` : '/catalog');
+      router.push(queryString ? `/catalog?${queryString}` : '/catalog', { scroll: false });
       return;
     }
     
@@ -136,7 +110,7 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
     params.delete(key);
     params.delete('page');
     const queryString = params.toString();
-    router.push(queryString ? `/catalog?${queryString}` : '/catalog');
+    router.push(queryString ? `/catalog?${queryString}` : '/catalog', { scroll: false });
   };
 
   const clearAllFilters = () => {
@@ -146,6 +120,25 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
   // Parse color families (can be comma-separated for multi-select)
   const colorFamilies = colorFamily?.split(',').filter(Boolean) || [];
   
+  // Remove a single attribute that is folded into the category param (e.g. a
+  // Material). Rebuild the slug-based category param without that ID so the main
+  // category and any other attributes are preserved.
+  const removeCategoryAttribute = (idToRemove: string) => {
+    const remaining = parseCategoryParam(searchParams.get('category')).filter(
+      id => id.toString() !== idToRemove
+    );
+    const params = new URLSearchParams(searchParams.toString());
+    const newParam = buildCategoryParam(remaining);
+    if (newParam) {
+      params.set('category', newParam);
+    } else {
+      params.delete('category');
+    }
+    params.delete('page');
+    const queryString = params.toString();
+    router.push(queryString ? `/catalog?${queryString}` : '/catalog', { scroll: false });
+  };
+
   // Remove a single attribute from the list
   const removeAttribute = (idToRemove: string) => {
     const remaining = attributeIds.filter(id => id !== idToRemove);
@@ -157,7 +150,7 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
     }
     params.delete('page');
     const queryString = params.toString();
-    router.push(queryString ? `/catalog?${queryString}` : '/catalog');
+    router.push(queryString ? `/catalog?${queryString}` : '/catalog', { scroll: false });
   };
   
   const hasFilters = search || category || brand || colorFamilies.length > 0 || attributeIds.length > 0;
@@ -177,12 +170,21 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
           />
         )}
         
-        {category && (
+        {mainCategoryId && (
           <FilterTag
-            label={categoryName || `Category ${category}`}
+            label={mainCategoryName || `Category ${mainCategoryId}`}
             onRemove={() => removeFilter('category')}
           />
         )}
+
+        {/* Attribute filters folded into the category param (Material, etc.) */}
+        {categoryAttrIds.map((id) => (
+          <FilterTag
+            key={`cat-${id}`}
+            label={attributeNames.get(id) || `Attribute ${id}`}
+            onRemove={() => removeCategoryAttribute(id)}
+          />
+        ))}
         
         {brand && (
           <FilterTag
@@ -205,7 +207,7 @@ export function ActiveFilters({ search, category, brand, colorFamily, attr }: Ac
                 params.delete('colorFamily');
               }
               params.delete('page');
-              router.push(`/catalog?${params.toString()}`);
+              router.push(`/catalog?${params.toString()}`, { scroll: false });
             }}
             variant="primary"
           />

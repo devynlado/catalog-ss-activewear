@@ -241,7 +241,7 @@ export function FilterSidebar({
     // Reset to page 1 when filters change
     params.delete('page');
     
-    router.push(`/catalog?${params.toString()}`);
+    router.push(`/catalog?${params.toString()}`, { scroll: false });
   };
 
   const clearAllFilters = () => {
@@ -266,7 +266,7 @@ export function FilterSidebar({
     }
     
     params.delete('page');
-    router.push(`/catalog?${params.toString()}`);
+    router.push(`/catalog?${params.toString()}`, { scroll: false });
   };
 
   // Toggle attribute category selection using slug-based URLs
@@ -308,7 +308,7 @@ export function FilterSidebar({
     params.delete('page');
     
     const queryString = params.toString();
-    router.push(queryString ? `/catalog?${queryString}` : '/catalog');
+    router.push(queryString ? `/catalog?${queryString}` : '/catalog', { scroll: false });
   };
 
   // Check if an attribute category is selected (now part of the unified category param)
@@ -464,7 +464,7 @@ export function FilterSidebar({
                         params.delete('page');
                         
                         const queryString = params.toString();
-                        router.push(queryString ? `/catalog?${queryString}` : '/catalog');
+                        router.push(queryString ? `/catalog?${queryString}` : '/catalog', { scroll: false });
                       }}
                       className={cn(
                         'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
@@ -666,7 +666,7 @@ export function FilterSidebar({
                             params.delete('attr');
                           }
                           params.delete('page');
-                          router.push(`/catalog?${params.toString()}`);
+                          router.push(`/catalog?${params.toString()}`, { scroll: false });
                         }}
                         className="mt-1 text-xs text-brand-600 hover:text-brand-700"
                       >
@@ -806,7 +806,7 @@ export function FilterSidebar({
                         if (range.max) params.set('maxPrice', range.max);
                         else params.delete('maxPrice');
                         params.delete('page');
-                        router.push(`/catalog?${params.toString()}`);
+                        router.push(`/catalog?${params.toString()}`, { scroll: false });
                       }}
                       className="rounded-full border border-stone-200 px-3 py-1 text-xs text-slate-600 hover:border-brand-500 hover:text-brand-600"
                     >
