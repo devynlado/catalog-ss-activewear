@@ -17,7 +17,8 @@ export const blogArticleListQuery = `
     "featuredImageAlt": featuredImage.alt,
     author,
     publishedAt,
-    "excerpt": pt::text(body)[0...200]
+    "excerpt": pt::text(body)[0...200],
+    "plainText": pt::text(body)
   }
 `;
 

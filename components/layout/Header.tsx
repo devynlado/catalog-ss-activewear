@@ -1046,22 +1046,21 @@ export function Header() {
                         </div>
                       </div>
 
-                      {/* Embroidery - Full Width */}
+                      {/* Embroidery */}
                       <Link
                         href={servicesMenu.embroidery.href}
                         onClick={() => setServicesOpen(false)}
-                        className="col-span-2 flex items-center gap-3 rounded-lg p-3 hover:bg-stone-50 group"
+                        className="flex items-start gap-3 rounded-lg p-3 hover:bg-stone-50 group"
                       >
                         <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600">
                           <Scissors className="h-5 w-5" />
                         </div>
-                        <div className="flex-1">
+                        <div>
                           <h3 className="font-semibold text-slate-900 group-hover:text-brand-600">
                             {servicesMenu.embroidery.title}
                           </h3>
                           <p className="text-xs text-slate-500">{servicesMenu.embroidery.description}</p>
                         </div>
-                        <ChevronRight className="h-5 w-5 text-slate-300 group-hover:text-brand-500" />
                       </Link>
 
                       {/* Retail Finishing */}

@@ -26,6 +26,8 @@ export interface BlogArticleListItem {
   author: string;
   publishedAt: string;
   excerpt: string | null;
+  /** Full plain-text body. Server-side only — used for search indexing, not rendered. */
+  plainText?: string | null;
 }
 
 export interface BlogArticleDetail {

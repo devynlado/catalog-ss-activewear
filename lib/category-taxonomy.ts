@@ -663,8 +663,23 @@ export function idsToSlugs(ids: number[]): string[] {
 }
 
 /**
+ * Numeric-ID fallback token for category IDs that have no static slug.
+ *
+ * Many filter options (e.g. the "Material" group: "Cotton" 406, "Polyester"
+ * 220, "CVC" 1309, ...) are classified dynamically from the live SS Activewear
+ * categories API and are NOT present in MAIN_CATEGORIES / SUB_CATEGORIES, so
+ * idToSlug() returns null for them. Previously buildCategoryParam dropped those
+ * IDs, which made clicking them a no-op (URL unchanged + scroll reset). To keep
+ * every attribute round-trippable through the URL, such IDs are encoded as
+ * "id-<numericId>" (e.g. "id-406"). The "id-" prefix cannot collide with any
+ * real slug since no slug starts with that prefix.
+ */
+const NUMERIC_ID_TOKEN = /^id-(\d+)$/;
+
+/**
  * Parse a category URL parameter into category IDs
- * Handles the format: "t-shirts+cotton+short-sleeve"
+ * Handles the format: "t-shirts+cotton+short-sleeve" and numeric fallbacks
+ * like "t-shirts+id-406".
  * 
  * @param param - Category parameter string (e.g., "t-shirts+cotton+short-sleeve")
  * @returns Array of category IDs
@@ -676,9 +691,20 @@ export function idsToSlugs(ids: number[]): string[] {
 export function parseCategoryParam(param: string | null | undefined): number[] {
   if (!param) return [];
   
-  // Split by + and convert each slug to ID
-  const slugs = param.split('+').map(s => s.trim().toLowerCase()).filter(Boolean);
-  return slugsToIds(slugs);
+  // Split by + and convert each token to an ID. Tokens are either a known slug
+  // or an "id-<numericId>" fallback for dynamic categories without a slug.
+  const tokens = param.split('+').map(s => s.trim().toLowerCase()).filter(Boolean);
+  const ids: number[] = [];
+  for (const token of tokens) {
+    const numeric = token.match(NUMERIC_ID_TOKEN);
+    if (numeric) {
+      ids.push(parseInt(numeric[1], 10));
+      continue;
+    }
+    const id = slugToId(token);
+    if (id !== null) ids.push(id);
+  }
+  return ids;
 }
 
 /**
@@ -689,9 +715,12 @@ export function parseCategoryParam(param: string | null | undefined): number[] {
  * @example
  * buildCategoryParam([21, 71, 57])
  * // Returns "t-shirts+cotton+short-sleeve"
+ *
+ * IDs without a static slug are encoded as "id-<numericId>" so they survive the
+ * round-trip (e.g. buildCategoryParam([21, 406]) // "t-shirts+id-406").
  */
 export function buildCategoryParam(ids: number[]): string {
-  return idsToSlugs(ids).join('+');
+  return ids.map(id => idToSlug(id) ?? `id-${id}`).join('+');
 }
 
 /**
