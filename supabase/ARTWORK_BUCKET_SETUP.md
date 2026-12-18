@@ -11,7 +11,12 @@ below.
 - **Bucket name:** `quote-artwork` (exact — see `ARTWORK_BUCKET` in `lib/artwork.ts`)
 - **Visibility:** Private (NOT public)
 - **Allowed types:** PNG, JPG/JPEG, WEBP, PDF (SVG rejected)
-- **Max file size:** 20 MB
+- **Max file size:** 20 MB **per file**
+- **Max files:** up to `ARTWORK_MAX_FILES` (3) per upload widget — i.e. per
+  project on the /quote form, or per lead on the simpler forms. The size cap
+  above is per file, so the worst case per widget is 3 × 20 MB. The limit is
+  enforced both in the widget and server-side in the submit routes (the
+  signed-URL endpoint is stateless and can't count files itself).
 
 No Row Level Security policies are required. The app only ever touches this
 bucket with the **service-role key** (server-side) and with **signed

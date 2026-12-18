@@ -8,7 +8,7 @@ import { getAttribution, getVisitorSource } from '@/lib/attribution';
 import { HoneypotField } from '@/components/forms/HoneypotField';
 import { TurnstileWidget } from '@/components/forms/TurnstileWidget';
 import { DesignUpload } from '@/components/forms/DesignUpload';
-import { uploadOptionalArtwork } from '@/lib/artwork';
+import { uploadOptionalArtworks } from '@/lib/artwork';
 import { TURNSTILE_TOKEN_FIELD } from '@/lib/turnstile';
 
 const DECORATION_OPTIONS = [
@@ -62,9 +62,9 @@ export function PortfolioQuoteModal({
     turnaround: '',
     notes: '',
   });
-  // Artwork for this inquiry. Held client-side only for now — upload/storage
-  // and AV scanning are a later phase, so it's not sent to the API yet.
-  const [designFile, setDesignFile] = useState<File | null>(null);
+  // Artwork for this inquiry (up to ARTWORK_MAX_FILES). Uploaded to storage on
+  // submit; the resulting paths are sent to the API.
+  const [designFiles, setDesignFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,8 +121,9 @@ export function PortfolioQuoteModal({
       const honeypotValue = honeypotInput?.value ?? '';
 
       // Upload the optional artwork first; a failed upload never blocks the lead.
-      const { paths: artwork_paths, failed: artwork_failed } =
-        await uploadOptionalArtwork(designFile);
+      const { paths: artwork_paths, failedCount } =
+        await uploadOptionalArtworks(designFiles);
+      const artwork_failed = failedCount > 0;
 
       const res = await fetch('/api/contact', {
         method: 'POST',
@@ -291,8 +292,8 @@ export function PortfolioQuoteModal({
               <div>
                 <label className={labelCls}>Design</label>
                 <DesignUpload
-                  value={designFile}
-                  onChange={setDesignFile}
+                  value={designFiles}
+                  onChange={setDesignFiles}
                   compact
                 />
               </div>

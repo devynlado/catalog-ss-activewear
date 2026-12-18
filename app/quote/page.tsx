@@ -54,7 +54,7 @@ import {
   type QuoteProject,
   type QuoteProjectErrors,
 } from '@/components/quote/QuoteProjectForm';
-import { uploadOptionalArtwork } from '@/lib/artwork';
+import { uploadOptionalArtworks } from '@/lib/artwork';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -260,17 +260,17 @@ function QuotePageContent() {
       ) as HTMLInputElement | null;
 
       // Upload each project's artwork (if any) to storage first, then send the
-      // resulting storage path with that project. Uploads run in parallel. A
-      // File can't be JSON-serialized, so `designFile` is stripped regardless;
-      // what persists is `artworkPath`. A failed upload never blocks the quote.
+      // resulting storage paths with that project. Uploads run in parallel. A
+      // File can't be JSON-serialized, so `designFiles` is stripped regardless;
+      // what persists is `artworkPaths`. A failed upload never blocks the quote.
       let anyArtworkFailed = false;
       const projectsPayload = await Promise.all(
         projects.map(async (p) => {
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          const { designFile, ...rest } = p;
-          const { paths, failed } = await uploadOptionalArtwork(designFile);
-          if (failed) anyArtworkFailed = true;
-          return { ...rest, artworkPath: paths[0] ?? null };
+          const { designFiles, ...rest } = p;
+          const { paths, failedCount } = await uploadOptionalArtworks(designFiles);
+          if (failedCount > 0) anyArtworkFailed = true;
+          return { ...rest, artworkPaths: paths };
         }),
       );
 

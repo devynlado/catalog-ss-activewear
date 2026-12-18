@@ -5,7 +5,7 @@ import { Send, Loader2, CheckCircle2, Pencil, Lock, FileText, Phone, Mail, Clock
 import { HoneypotField } from '@/components/forms/HoneypotField';
 import { TurnstileWidget } from '@/components/forms/TurnstileWidget';
 import { DesignUpload } from '@/components/forms/DesignUpload';
-import { uploadOptionalArtwork } from '@/lib/artwork';
+import { uploadOptionalArtworks } from '@/lib/artwork';
 import { TURNSTILE_TOKEN_FIELD } from '@/lib/turnstile';
 import { getAttribution, getVisitorSource } from '@/lib/attribution';
 import { trackGenerateLead } from '@/lib/analytics';
@@ -39,9 +39,9 @@ export function RequestQuoteClient({ email, name, phone, company }: RequestQuote
 
   const [quantity, setQuantity] = useState('');
   const [details, setDetails] = useState('');
-  // Artwork for this inquiry. Held client-side only for now — upload/storage
-  // and AV scanning are a later phase, so it's not sent to the API yet.
-  const [designFile, setDesignFile] = useState<File | null>(null);
+  // Artwork for this inquiry (up to ARTWORK_MAX_FILES). Uploaded to storage on
+  // submit; the resulting paths are sent to the API.
+  const [designFiles, setDesignFiles] = useState<File[]>([]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -71,8 +71,9 @@ export function RequestQuoteClient({ email, name, phone, company }: RequestQuote
       const honeypot = (formEl.elements.namedItem('website') as HTMLInputElement | null)?.value ?? '';
 
       // Upload the optional artwork first; a failed upload never blocks the lead.
-      const { paths: artwork_paths, failed: artwork_failed } =
-        await uploadOptionalArtwork(designFile);
+      const { paths: artwork_paths, failedCount } =
+        await uploadOptionalArtworks(designFiles);
+      const artwork_failed = failedCount > 0;
 
       const response = await fetch('/api/contact', {
         method: 'POST',
@@ -315,7 +316,7 @@ export function RequestQuoteClient({ email, name, phone, company }: RequestQuote
             <p className="mb-2 text-xs text-slate-500">
               Upload your artwork (optional) so we can quote from the real design.
             </p>
-            <DesignUpload value={designFile} onChange={setDesignFile} />
+            <DesignUpload value={designFiles} onChange={setDesignFiles} />
           </div>
         </div>
 

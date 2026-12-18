@@ -99,12 +99,19 @@ export async function GET(request: NextRequest) {
         : [];
       const enriched = await enrichItemsWithArtwork(rawItems);
       const items = enriched.map((it) => {
-        // Drop the transient signed URL; keep path/name/isImage for the button.
-        const { artworkUrl: _drop, ...rest } = it as typeof it & {
-          artworkUrl?: string | null;
+        // Drop the transient signed URLs; keep path/name/isImage per file so
+        // the client can render download buttons that go through the audited
+        // endpoint.
+        const artwork = (it.artworkLinks ?? []).map((l) => ({
+          path: l.path,
+          name: l.name,
+          isImage: l.isImage,
+        }));
+        const { artworkLinks: _drop, ...rest } = it as typeof it & {
+          artworkLinks?: unknown;
         };
         void _drop;
-        return rest;
+        return { ...rest, artwork };
       });
       return { ...q, items };
     }),

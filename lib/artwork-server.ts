@@ -11,6 +11,7 @@ import {
   ARTWORK_BUCKET,
   ARTWORK_ADMIN_URL_TTL,
   isPreviewableImage,
+  normalizeArtworkPaths,
 } from './artwork';
 
 function getServiceSupabase() {
@@ -217,38 +218,35 @@ export async function getArtworkLink(
 }
 
 /**
- * Admin helper: given a list of items that each may carry an `artworkPath`,
- * return copies enriched with a fresh signed URL + display metadata. Used by
- * the /admin/quotes server components so client components never need the
- * service key. Never throws.
+ * Admin helper: given a list of items that each may carry artwork paths (the
+ * new `artworkPaths` array and/or the legacy single `artworkPath`), return
+ * copies enriched with a fresh signed URL + display metadata PER FILE in an
+ * `artworkLinks` array. Used by the /admin/quotes server components so client
+ * components never need the service key. Never throws.
  */
 export async function enrichItemsWithArtwork<T extends object>(
   items: T[],
-): Promise<
-  Array<
-    T & { artworkUrl: string | null; artworkName: string | null; artworkIsImage: boolean }
-  >
-> {
-  const pathOf = (i: T): string | null => {
-    const p = (i as { artworkPath?: string | null }).artworkPath;
-    return typeof p === 'string' && p.length > 0 ? p : null;
-  };
-  const paths = items
-    .map(pathOf)
-    .filter((p): p is string => p !== null);
-  const links = paths.length
-    ? await getArtworkLinks(paths, ARTWORK_ADMIN_URL_TTL)
+): Promise<Array<T & { artworkLinks: ArtworkLink[] }>> {
+  // Collect every path across all items, sign them in one batch, then map the
+  // results back to each item preserving order.
+  const allPaths = items.flatMap((i) => normalizeArtworkPaths(i));
+  const links = allPaths.length
+    ? await getArtworkLinks(allPaths, ARTWORK_ADMIN_URL_TTL)
     : [];
   const byPath = new Map(links.map((l) => [l.path, l]));
+
   return items.map((i) => {
-    const path = pathOf(i);
-    const link = path ? byPath.get(path) : undefined;
-    return {
-      ...i,
-      artworkUrl: link?.url ?? null,
-      artworkName: link?.name ?? null,
-      artworkIsImage: link?.isImage ?? false,
-    };
+    const paths = normalizeArtworkPaths(i);
+    const artworkLinks = paths.map(
+      (path): ArtworkLink =>
+        byPath.get(path) ?? {
+          path,
+          url: null,
+          name: path.split('/').pop() || path,
+          isImage: false,
+        },
+    );
+    return { ...i, artworkLinks };
   });
 }
 

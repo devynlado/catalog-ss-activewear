@@ -18,7 +18,11 @@ import {
 } from '@/lib/emails/quote-project-emails';
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { getArtworkLinks } from '@/lib/artwork-server';
-import { ARTWORK_EMAIL_URL_TTL } from '@/lib/artwork';
+import {
+  ARTWORK_EMAIL_URL_TTL,
+  ARTWORK_MAX_FILES,
+  normalizeArtworkPaths,
+} from '@/lib/artwork';
 import {
   RATE_LIMITS,
   buildRateLimitHeaders,
@@ -61,6 +65,9 @@ interface QuoteProjectPayload {
   finishingQuantity?: number;
   finishingServices?: string[];
   designNotes?: string;
+  // New multi-file shape. `artworkPath` (singular) is still accepted for
+  // backward compatibility with any older client still in the wild.
+  artworkPaths?: string[] | null;
   artworkPath?: string | null;
 }
 
@@ -144,10 +151,9 @@ function serializeProject(
       ? p.finishingServices
       : null,
     designNotes: p.designNotes?.trim() || null,
-    artworkPath:
-      typeof p.artworkPath === 'string' && p.artworkPath.length > 0
-        ? p.artworkPath
-        : null,
+    // Normalize both the new array shape and the legacy single-path shape into
+    // a clean `string[]`, capped at the shared max as a defensive measure.
+    artworkPaths: normalizeArtworkPaths(p).slice(0, ARTWORK_MAX_FILES),
   };
 }
 
@@ -186,6 +192,12 @@ function validateProjectPayload(body: unknown): string | null {
     }
     if (!p.decorationMethod || !validMethods.has(p.decorationMethod)) {
       return `Project ${i + 1}: missing decoration method`;
+    }
+    // The signed-URL endpoint is stateless and can't count files per quote, so
+    // the per-project cap is enforced here (and in the widget). Read via the
+    // shared normalizer so both the array and legacy single-path shapes count.
+    if (normalizeArtworkPaths(p).length > ARTWORK_MAX_FILES) {
+      return `Project ${i + 1}: at most ${ARTWORK_MAX_FILES} artwork files are allowed.`;
     }
   }
   return null;
@@ -299,27 +311,23 @@ export async function POST(request: NextRequest) {
       );
       const quoteId = `QT-${Date.now().toString(36).toUpperCase()}`;
 
-      // Collect artwork storage paths across projects (for the row-level
+      // Collect artwork storage paths across all projects (for the row-level
       // backup column + email signed URLs).
-      const artworkPaths = serialized
-        .map((p) => p.artworkPath)
-        .filter((p): p is string => typeof p === 'string' && p.length > 0);
+      const artworkPaths = serialized.flatMap((p) => p.artworkPaths ?? []);
 
-      // Resolve each path to a long-lived signed URL and attach it to a copy
-      // of the serialized projects for the email templates. Never throws.
+      // Resolve each path to a long-lived signed URL and attach the per-project
+      // list of links to a copy of the serialized projects for the email
+      // templates. Never throws.
       const artworkLinks = artworkPaths.length
         ? await getArtworkLinks(artworkPaths, ARTWORK_EMAIL_URL_TTL)
         : [];
       const linkByPath = new Map(artworkLinks.map((l) => [l.path, l]));
-      const emailProjects = serialized.map((p) => {
-        const link = p.artworkPath ? linkByPath.get(p.artworkPath) : undefined;
-        return {
-          ...p,
-          artworkUrl: link?.url ?? null,
-          artworkName: link?.name ?? null,
-          artworkIsImage: link?.isImage ?? false,
-        };
-      });
+      const emailProjects = serialized.map((p) => ({
+        ...p,
+        artworkLinks: (p.artworkPaths ?? [])
+          .map((path) => linkByPath.get(path))
+          .filter((l): l is NonNullable<typeof l> => Boolean(l)),
+      }));
 
       // Emails
       const resend = getResend();

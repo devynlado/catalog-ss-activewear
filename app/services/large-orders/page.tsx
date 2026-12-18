@@ -128,9 +128,9 @@ export default function LargeOrdersPage() {
     timeline: '',
     details: '',
   });
-  // Artwork for this inquiry. Held client-side only for now — upload/storage
-  // and AV scanning are a later phase, so it's not sent to the API yet.
-  const [designFile, setDesignFile] = useState<File | null>(null);
+  // Artwork for this inquiry. Held client-side only for now — this page's
+  // submit is still a stub (see TODO below), so nothing is uploaded yet.
+  const [designFiles, setDesignFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -497,7 +497,7 @@ export default function LargeOrdersPage() {
                       Upload your artwork (optional) so we can quote from the
                       real design.
                     </p>
-                    <DesignUpload value={designFile} onChange={setDesignFile} />
+                    <DesignUpload value={designFiles} onChange={setDesignFiles} />
                   </div>
 
                   <button

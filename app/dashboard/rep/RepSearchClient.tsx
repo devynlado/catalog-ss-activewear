@@ -139,10 +139,9 @@ function StatusBadge({ status }: { status: string }) {
 
 function ProjectBlock({ project }: { project: QuoteProjectItem }) {
   const facts = projectFacts(project);
-  const artworkName =
-    project.artworkName ||
-    (project.artworkPath ? project.artworkPath.split('/').pop() : null) ||
-    'artwork';
+  // The rep-search API attaches a URL-stripped `artwork` array (path/name/
+  // isImage) per project; downloads go through the audited endpoint.
+  const artwork = (project as { artwork?: ArtworkMeta[] }).artwork ?? [];
 
   return (
     <div className="rounded-lg border border-brand-200 bg-brand-50/40 p-4">
@@ -211,15 +210,20 @@ function ProjectBlock({ project }: { project: QuoteProjectItem }) {
       )}
 
       {/* Per-project artwork */}
-      {project.artworkPath && (
+      {artwork.length > 0 && (
         <div className="mt-3 rounded-md bg-white p-3">
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">
-            Customer artwork
+            Customer artwork{artwork.length > 1 ? ` (${artwork.length})` : ''}
           </p>
-          <DownloadArtworkButton
-            path={project.artworkPath}
-            name={artworkName}
-          />
+          <div className="space-y-2">
+            {artwork.map((a) => (
+              <DownloadArtworkButton
+                key={a.path}
+                path={a.path}
+                name={a.name || a.path.split('/').pop() || 'artwork'}
+              />
+            ))}
+          </div>
         </div>
       )}
     </div>
