@@ -323,53 +323,69 @@ export default async function QuoteDetailPage({
                           </div>
                         )}
 
-                        {item.artworkPath && (
+                        {(item.artworkLinks?.length ?? 0) > 0 && (
                           <div className="mt-3 rounded-md bg-white p-3">
                             <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                               Customer artwork
+                              {(item.artworkLinks?.length ?? 0) > 1
+                                ? ` (${item.artworkLinks?.length})`
+                                : ''}
                             </p>
-                            {item.artworkUrl ? (
-                              <div className="mt-2 flex items-center gap-3">
-                                <a
-                                  href={item.artworkUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="block h-20 w-20 flex-shrink-0 overflow-hidden rounded-md border border-stone-200 bg-stone-50"
-                                >
-                                  {item.artworkIsImage ? (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img
-                                      src={item.artworkUrl}
-                                      alt={item.artworkName || 'Artwork'}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-slate-400">
-                                      FILE
-                                    </span>
-                                  )}
-                                </a>
-                                <a
-                                  href={item.artworkUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  download
-                                  className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700"
-                                >
-                                  Download {item.artworkName || 'artwork'}
-                                </a>
-                              </div>
-                            ) : isArtworkPathExpiredByRetention(item.artworkPath) ? (
-                              <p className="mt-1 text-sm text-slate-400">
-                                Arsip kedaluwarsa ({item.artworkPath.split('/').pop()}) —
-                                file dihapus sesuai kebijakan retensi.
-                              </p>
-                            ) : (
-                              <p className="mt-1 text-sm text-slate-400">
-                                Attached ({item.artworkPath.split('/').pop()}) —
-                                preview link unavailable.
-                              </p>
-                            )}
+                            <div className="mt-2 space-y-3">
+                              {item.artworkLinks?.map((link) =>
+                                link.url ? (
+                                  <div
+                                    key={link.path}
+                                    className="flex items-center gap-3"
+                                  >
+                                    <a
+                                      href={link.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="block h-20 w-20 flex-shrink-0 overflow-hidden rounded-md border border-stone-200 bg-stone-50"
+                                    >
+                                      {link.isImage ? (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                          src={link.url}
+                                          alt={link.name || 'Artwork'}
+                                          className="h-full w-full object-cover"
+                                        />
+                                      ) : (
+                                        <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-slate-400">
+                                          FILE
+                                        </span>
+                                      )}
+                                    </a>
+                                    <a
+                                      href={link.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      download
+                                      className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700"
+                                    >
+                                      Download {link.name || 'artwork'}
+                                    </a>
+                                  </div>
+                                ) : isArtworkPathExpiredByRetention(link.path) ? (
+                                  <p
+                                    key={link.path}
+                                    className="text-sm text-slate-400"
+                                  >
+                                    Arsip kedaluwarsa ({link.path.split('/').pop()})
+                                    — file dihapus sesuai kebijakan retensi.
+                                  </p>
+                                ) : (
+                                  <p
+                                    key={link.path}
+                                    className="text-sm text-slate-400"
+                                  >
+                                    Attached ({link.path.split('/').pop()}) —
+                                    preview link unavailable.
+                                  </p>
+                                ),
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>

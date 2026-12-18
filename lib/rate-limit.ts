@@ -274,11 +274,13 @@ export const RATE_LIMITS = {
 
   /**
    * Artwork upload (signed-URL minting) per IP. Public/anonymous endpoint, so
-   * this is the main guard against someone spamming storage. Generous enough
-   * for a real multi-project quote (one file per project) submitted a couple
-   * of times, but tight enough to stop automated abuse.
+   * this is the main guard against someone spamming storage. Each file mints
+   * one URL, and a real quote can now attach up to ARTWORK_MAX_FILES (3) files
+   * per project across up to MAX_PROJECTS_PER_QUOTE (5) projects = 15 mints for
+   * one big quote. The limit is sized to allow a couple of such submissions in
+   * the window while still stopping automated abuse.
    */
-  artworkUpload: { tag: 'artwork-upload', limit: 30, windowSeconds: 10 * 60 } satisfies RateLimitOptions,
+  artworkUpload: { tag: 'artwork-upload', limit: 45, windowSeconds: 10 * 60 } satisfies RateLimitOptions,
 
   /**
    * Audit beacons fired by the login page after a successful auth. These

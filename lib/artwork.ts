@@ -40,6 +40,15 @@ export const ARTWORK_ACCEPTED_EXT = '.png,.jpg,.jpeg,.webp,.pdf';
 export const ARTWORK_MAX_SIZE = 20 * 1024 * 1024; // 20MB
 export const ARTWORK_MAX_SIZE_LABEL = '20MB';
 
+// Maximum number of artwork files a customer may attach per upload widget
+// (i.e. per project on the /quote form, or per lead on the simpler forms).
+// The size cap above is PER FILE, so the worst-case per widget is
+// ARTWORK_MAX_FILES * ARTWORK_MAX_SIZE. Enforced on the client (the widget)
+// AND on the server (submit routes) — the signed-URL endpoint is stateless
+// and cannot count files itself, so the array-length check must live in the
+// submit handlers.
+export const ARTWORK_MAX_FILES = 3;
+
 // Signed-URL lifetimes. Admin pages mint fresh URLs on every load, so they
 // use a short TTL. Email links must still work when the recipient opens the
 // message hours/days later, so they get a long TTL. After a link expires the
@@ -189,4 +198,63 @@ export async function uploadOptionalArtwork(
   } catch {
     return { paths: [], failed: true };
   }
+}
+
+/**
+ * Convenience wrapper for forms that accept MULTIPLE artwork files (up to
+ * {@link ARTWORK_MAX_FILES}). Uploads run in parallel and the function never
+ * throws — it returns the storage paths that succeeded plus how many files
+ * failed, so the caller can submit the lead/quote regardless (a lead is worth
+ * more than its attachments) and flag to the team that some files didn't make
+ * it. Extra files beyond the cap are silently ignored as a defensive measure;
+ * the widget already prevents selecting more than the cap.
+ */
+export async function uploadOptionalArtworks(
+  files: File[] | null | undefined,
+): Promise<{ paths: string[]; failedCount: number }> {
+  const list = (files ?? []).slice(0, ARTWORK_MAX_FILES);
+  if (list.length === 0) return { paths: [], failedCount: 0 };
+
+  const results = await Promise.all(
+    list.map(async (file) => {
+      try {
+        const { path } = await uploadArtworkFile(file);
+        return path;
+      } catch {
+        return null;
+      }
+    }),
+  );
+
+  const paths = results.filter((p): p is string => typeof p === 'string');
+  return { paths, failedCount: results.length - paths.length };
+}
+
+/**
+ * Normalize an item's artwork storage paths into a `string[]`, transparently
+ * reading BOTH the new array shape (`artworkPaths`) and the legacy single
+ * string shape (`artworkPath`) that pre-existing rows still carry. This is the
+ * one place that knows how to read either shape, so the cron, admin UI, and
+ * email renderers all stay backward-compatible. Client-safe (no storage
+ * access).
+ */
+export function normalizeArtworkPaths(
+  item:
+    | { artworkPaths?: unknown; artworkPath?: unknown }
+    | null
+    | undefined,
+): string[] {
+  if (!item) return [];
+  const out: string[] = [];
+  const many = (item as { artworkPaths?: unknown }).artworkPaths;
+  if (Array.isArray(many)) {
+    for (const p of many) {
+      if (typeof p === 'string' && p.length > 0) out.push(p);
+    }
+  }
+  const one = (item as { artworkPath?: unknown }).artworkPath;
+  if (typeof one === 'string' && one.length > 0 && !out.includes(one)) {
+    out.push(one);
+  }
+  return out;
 }

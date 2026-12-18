@@ -51,14 +51,20 @@ export interface QuoteProjectItem {
   finishingQuantity: number | null;
   finishingServices: string[] | null;
   designNotes: string | null;
-  // Storage path of the customer's uploaded artwork (private quote-artwork
-  // bucket). Persisted in quotes.items[].
+  // Storage paths of the customer's uploaded artwork (private quote-artwork
+  // bucket). Persisted in quotes.items[]. New rows use `artworkPaths`; old rows
+  // may carry the legacy single `artworkPath` (read via normalizeArtworkPaths).
+  artworkPaths?: string[] | null;
   artworkPath?: string | null;
-  // Transient: a fresh signed download URL + display metadata, injected by the
-  // admin server components before rendering. Not persisted.
-  artworkUrl?: string | null;
-  artworkName?: string | null;
-  artworkIsImage?: boolean;
+  // Transient: fresh signed download URLs + display metadata per file, injected
+  // by the admin server components (enrichItemsWithArtwork) before rendering.
+  // Not persisted.
+  artworkLinks?: Array<{
+    path: string;
+    url: string | null;
+    name: string;
+    isImage: boolean;
+  }>;
 }
 
 export type AnyQuoteItem = LegacyQuoteLineItem | QuoteProjectItem;

@@ -8,7 +8,7 @@ import { getAttribution, getVisitorSource } from '@/lib/attribution';
 import { HoneypotField } from '@/components/forms/HoneypotField';
 import { TurnstileWidget } from '@/components/forms/TurnstileWidget';
 import { DesignUpload } from '@/components/forms/DesignUpload';
-import { uploadOptionalArtwork } from '@/lib/artwork';
+import { uploadOptionalArtworks } from '@/lib/artwork';
 import { TURNSTILE_TOKEN_FIELD } from '@/lib/turnstile';
 
 // Service name mapping for pre-filling the message
@@ -55,10 +55,10 @@ function ContactForm() {
     company: '',
     message: '',
   });
-  // Uploaded file (general purpose — questions or quotes). Held client-side
-  // only for now; upload/storage and AV scanning are a later phase, so it's
-  // not sent to the API yet.
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  // Uploaded files (general purpose — questions or quotes). Up to
+  // ARTWORK_MAX_FILES; uploaded to storage on submit and the resulting paths
+  // are sent to the API.
+  const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
@@ -90,10 +90,11 @@ function ContactForm() {
       const honeypotInput = formEl.elements.namedItem('website') as HTMLInputElement | null;
       const honeypotValue = honeypotInput?.value ?? '';
 
-      // Upload the optional artwork first so we can send its storage path in
+      // Upload the optional artwork first so we can send its storage paths in
       // the JSON payload. A failed upload never blocks the lead.
-      const { paths: artwork_paths, failed: artwork_failed } =
-        await uploadOptionalArtwork(uploadFile);
+      const { paths: artwork_paths, failedCount } =
+        await uploadOptionalArtworks(uploadFiles);
+      const artwork_failed = failedCount > 0;
 
       const response = await fetch('/api/contact', {
         method: 'POST',
@@ -185,7 +186,7 @@ function ContactForm() {
                     onClick={() => {
                       setIsSubmitted(false);
                       setFormState({ name: '', email: '', phone: '', company: '', message: '' });
-                      setUploadFile(null);
+                      setUploadFiles([]);
                     }}
                     className="mt-6 text-sm font-medium text-brand-600 hover:text-brand-700"
                   >
@@ -289,8 +290,8 @@ function ContactForm() {
                         Optional — attach a reference image or document.
                       </p>
                       <DesignUpload
-                        value={uploadFile}
-                        onChange={setUploadFile}
+                        value={uploadFiles}
+                        onChange={setUploadFiles}
                         fileNoun="file"
                       />
                     </div>

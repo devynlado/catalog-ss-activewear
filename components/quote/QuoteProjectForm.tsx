@@ -93,10 +93,10 @@ export interface QuoteProject {
 
   designNotes: string;
 
-  // Customer-supplied artwork for this project. Held client-side only for
-  // now (single file per project). It is intentionally NOT sent to
-  // /api/quote/submit yet — upload/storage is a later phase.
-  designFile: File | null;
+  // Customer-supplied artwork for this project (up to ARTWORK_MAX_FILES).
+  // Uploaded to storage on submit; the resulting paths are sent to
+  // /api/quote/submit as `artworkPaths`.
+  designFiles: File[];
 }
 
 export function makeEmptyProject(
@@ -118,7 +118,7 @@ export function makeEmptyProject(
     finishingQuantity: 100,
     finishingServices: ['fold-bag-shirts'],
     designNotes: '',
-    designFile: null,
+    designFiles: [],
   };
 }
 
@@ -936,8 +936,8 @@ export function QuoteProjectForm({
           </div>
 
           <DesignUpload
-            value={project.designFile}
-            onChange={(file) => onChange({ designFile: file })}
+            value={project.designFiles}
+            onChange={(files) => onChange({ designFiles: files })}
           />
 
           {/* Design notes — moved under Design so all artwork context lives

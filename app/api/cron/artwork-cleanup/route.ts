@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { ARTWORK_RETENTION_DAYS } from '@/lib/artwork';
+import { ARTWORK_RETENTION_DAYS, normalizeArtworkPaths } from '@/lib/artwork';
 import {
   listArtworkPathsOlderThan,
   removeArtworkObjects,
@@ -17,7 +17,7 @@ import {
  * (`quotes.status = 'converted'`), which is kept indefinitely.
  *
  * The file bytes are removed from storage, but the path strings stay in the DB
- * (`contacts.artwork_paths`, `quotes.artwork_paths`, `quotes.items[].artworkPath`).
+ * (`contacts.artwork_paths`, `quotes.artwork_paths`, `quotes.items[].artworkPaths`).
  * The admin dashboard detects the now-missing file (via its date-prefixed path)
  * and shows an "Arsip kedaluwarsa" label instead of a broken download.
  *
@@ -91,8 +91,14 @@ async function getProtectedPaths(
     const items = (row as { items?: unknown }).items;
     if (Array.isArray(items)) {
       for (const item of items) {
-        const p = (item as { artworkPath?: unknown })?.artworkPath;
-        if (typeof p === 'string' && p.length > 0) protectedPaths.add(p);
+        // Read both the new `artworkPaths` array and the legacy single
+        // `artworkPath` so files 2+ of a converted multi-file quote are never
+        // wrongly purged.
+        for (const p of normalizeArtworkPaths(
+          item as { artworkPaths?: unknown; artworkPath?: unknown },
+        )) {
+          protectedPaths.add(p);
+        }
       }
     }
   }

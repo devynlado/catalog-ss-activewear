@@ -10,6 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --import tsx --test \"lib/**/*.test.ts\"",
+    "test:watch": "node --import tsx --test --watch \"lib/**/*.test.ts\"",
     "seed:portfolio": "tsx scripts/seed-portfolio-projects.ts",
     "fix:gallery-keys": "tsx scripts/fix-portfolio-gallery-keys.ts"
   },
