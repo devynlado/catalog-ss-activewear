@@ -66,6 +66,13 @@ function formatDate(iso: string) {
   });
 }
 
+const categoryPillClass = {
+  active:
+    'rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors',
+  idle:
+    'rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200',
+};
+
 function ArticleCard({ article }: { article: BlogArticleListItem }) {
   const readMin = estimateReadingTime(article.excerpt ? article.excerpt.repeat(3) : null);
 
@@ -125,16 +132,25 @@ export default async function BlogPage({
   const searchQuery = rawQuery.trim();
   const isSearching = searchQuery.length > 0;
 
+  const categorySlug =
+    typeof searchParams.category === 'string' ? searchParams.category.trim() : '';
+  const selectedCategory = categorySlug
+    ? categories.find((category) => category.slug === categorySlug) ?? null
+    : null;
+  const categoryArticles = categorySlug
+    ? articles.filter((article) => article.category?.slug === categorySlug)
+    : articles;
+
   const lowerQuery = searchQuery.toLowerCase();
   const queryTerms = lowerQuery.split(/\s+/).filter(Boolean);
   const matchedArticles = isSearching
-    ? articles
+    ? categoryArticles
         .filter((a) => articleMatchesQuery(a, lowerQuery))
         // Stable sort by relevance; equal scores keep the default (newest) order.
         .map((a, i) => ({ a, i, score: articleSearchScore(a, lowerQuery, queryTerms) }))
         .sort((x, y) => (y.score - x.score) || (x.i - y.i))
         .map((entry) => entry.a)
-    : articles;
+    : categoryArticles;
 
   // While searching, show every match in the grid (no featured hero).
   const featured = !isSearching && isFirstPage ? (matchedArticles[0] ?? null) : null;
@@ -170,22 +186,29 @@ export default async function BlogPage({
           <div className="mb-10 flex flex-wrap gap-2">
             <Link
               href="/blog"
-              className="rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors"
+              className={!categorySlug ? categoryPillClass.active : categoryPillClass.idle}
+              aria-current={!categorySlug ? 'page' : undefined}
             >
               All
             </Link>
             {categories
               .filter((c) => c.articleCount > 0)
-              .map((cat) => (
-                <Link
-                  key={cat._id}
-                  href={`/blog?category=${cat.slug}`}
-                  className="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200"
-                >
-                  {cat.title}
-                  <span className="ml-1.5 text-slate-400">{cat.articleCount}</span>
-                </Link>
-              ))}
+              .map((cat) => {
+                const isActive = cat.slug === categorySlug;
+                return (
+                  <Link
+                    key={cat._id}
+                    href={`/blog?category=${cat.slug}`}
+                    className={isActive ? categoryPillClass.active : categoryPillClass.idle}
+                    aria-current={isActive ? 'page' : undefined}
+                  >
+                    {cat.title}
+                    <span className={`ml-1.5 ${isActive ? 'text-white/70' : 'text-slate-400'}`}>
+                      {cat.articleCount}
+                    </span>
+                  </Link>
+                );
+              })}
           </div>
         )}
 
@@ -223,6 +246,19 @@ export default async function BlogPage({
             <h2 className="mt-4 text-lg font-semibold text-slate-700">No matching articles</h2>
             <p className="mt-2 text-sm text-slate-500">
               Try a different keyword or check your spelling.
+            </p>
+          </div>
+        ) : categorySlug && categoryArticles.length === 0 ? (
+          <div className="py-24 text-center">
+            <BookOpen className="mx-auto h-12 w-12 text-slate-300" />
+            <h2 className="mt-4 text-lg font-semibold text-slate-700">No articles in this category</h2>
+            <p className="mt-2 text-sm text-slate-500">
+              {selectedCategory
+                ? `There are no published articles in ${selectedCategory.title} yet.`
+                : 'This category could not be found.'}{' '}
+              <Link href="/blog" className="font-medium text-brand-600 hover:text-brand-700">
+                View all articles
+              </Link>
             </p>
           </div>
         ) : (
