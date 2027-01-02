@@ -47,6 +47,11 @@ export default async function AdminActivityPage() {
           <p className="mt-1 text-xs text-slate-400">
             Entries are auto-archived after 180 days.
           </p>
+          <p className="mt-2 text-sm">
+            <Link href="/admin/role-changes" className="text-brand-600 hover:text-brand-700">
+              View role change history
+            </Link>
+          </p>
         </div>
 
         <ActivityList />

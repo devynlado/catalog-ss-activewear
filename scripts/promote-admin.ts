@@ -15,10 +15,14 @@
  * Requires in .env.local:
  *   NEXT_PUBLIC_SUPABASE_URL
  *   SUPABASE_SERVICE_ROLE_KEY
+ *
+ * After migration 053, each successful promotion is recorded in
+ * profile_role_changes and this script tries to send the security email.
  */
 
 import { createClient } from '@supabase/supabase-js';
 import * as dotenv from 'dotenv';
+import { sendPendingRoleChangeAlerts } from '../lib/role-change-alert';
 
 dotenv.config({ path: '.env.local' });
 
@@ -45,6 +49,8 @@ const supabase = createClient(supabaseUrl, serviceKey, {
 
 async function main() {
   console.log(`\nPromoting ${emails.length} account(s) to admin...\n`);
+
+  let promoted = 0;
 
   for (const email of emails) {
     // Match case-insensitively; profiles.email is stored as provided at signup.
@@ -82,6 +88,25 @@ async function main() {
     }
 
     console.log(`  ✓ ${email}: ${existing.role} → admin`);
+    promoted += 1;
+  }
+
+  if (promoted > 0) {
+    try {
+      const alert = await sendPendingRoleChangeAlerts();
+      console.log(
+        `\nSecurity email: sent ${alert.sent}, failed ${alert.failed}, skipped ${alert.skipped}.`,
+      );
+      if (alert.errors.length > 0) {
+        console.error(`  ${alert.errors.join('; ')}`);
+      }
+    } catch (err) {
+      console.error(
+        '\nRole was changed, but the security email could not be sent yet.',
+        err instanceof Error ? err.message : err,
+      );
+      console.error('The cron job will retry after migration 053 is live.\n');
+    }
   }
 
   console.log('\nDone.\n');

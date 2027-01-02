@@ -19,6 +19,10 @@
       {
         "path": "/api/cron/artwork-cleanup",
         "schedule": "0 4 * * 0"
+      },
+      {
+        "path": "/api/cron/role-change-alerts",
+        "schedule": "*/5 * * * *"
       }
     ]
   }
